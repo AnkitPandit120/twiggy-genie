@@ -2,6 +2,8 @@
 
 Twiggy Genie is a simulated food-delivery app for AccioJob’s India AI Open AI Engineer Build round. It serves the competition’s 120 restaurants and 3,000 dishes through a commerce API, an authenticated MCP server, and a browser chat with a live cart.
 
+[Live app](https://twiggy-genie-seven-plum.vercel.app/) · [MCP endpoint](https://twiggy-genie-seven-plum.vercel.app/mcp)
+
 ## Run locally
 
 Requires Node.js 24 and npm. The local server uses an in-memory store that resets when it restarts.
@@ -53,13 +55,13 @@ DETERMINISTIC_EVAL=true npm run eval
 
 Set `BASE_URL` to exercise a deployed worker. Set `REPORT_PATH` to save the individual eval results as JSON. The inference-cost flag describes a run with the optional AI Gateway fallback disabled. The script reports a failing exit status when an intent does not meet its expected outcome.
 
-| Metric | Local Vercel-compatible server |
-| --- | ---: |
-| Task success | 35 / 40 |
-| Detected constraint violations | 0 |
-| Average tool calls per case, including follow-ups | 2.83 |
-| Average initial response latency | 2.48 ms |
-| Model inference cost | $0.00 |
+| Metric | Local server | Vercel production |
+| --- | ---: | ---: |
+| Task success | 35 / 40 | 35 / 40 |
+| Detected constraint violations | 0 | 0 |
+| Average tool calls per case, including follow-ups | 2.83 | 2.83 |
+| Average initial response latency | 2.48 ms | 461.45 ms |
+| Model inference cost | $0.00 | $0.00 |
 
 The supplied catalogue has no matching paneer biryani in Pune (case 5), no chicken biryani in Delhi or Pune (cases 15 and 29), and no eligible dessert under ₹150 in Mumbai or Hyderabad (cases 20 and 34). Genie asks for a different dish or preference in those cases. The eval continues to count them as misses. The smoke check separately exercises a ₹3,430 checkout and verifies that a second acknowledgment is required.
 
@@ -83,7 +85,7 @@ npx vercel env add SESSION_SECRET production
 npm run deploy -- --prod
 ```
 
-Set `SESSION_SECRET` to at least 32 random bytes. The Blob binding uses the connected store ID and the Vercel deployment identity. For a compatible local integration using a private store, set `BLOB_STORE_ID` with the Vercel identity or use `BLOB_READ_WRITE_TOKEN`; `npm run dev` uses memory. Keep credentials out of Git. Use a signed-out browser and run the smoke check against the public URL.
+Set `SESSION_SECRET` to at least 32 random bytes. Connecting the private Blob store provisions credentials for the production Function. The local development server uses memory. Keep credentials out of Git. Use a signed-out browser and run the smoke check against the public URL.
 
 ## AI usage log
 
