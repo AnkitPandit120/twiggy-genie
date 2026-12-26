@@ -2,15 +2,13 @@
 
 Twiggy Genie is a simulated food-delivery app for AccioJob’s India AI Open AI Engineer Build round. It serves the competition’s 120 restaurants and 3,000 dishes through a commerce API, an authenticated MCP server, and a browser chat with a live cart.
 
-[Live app](https://twiggy-genie.spyfolio-trey.workers.dev/) · [MCP endpoint](https://twiggy-genie.spyfolio-trey.workers.dev/mcp)
-
 ## Run locally
 
-Requires Node.js 22.18 or later and npm.
+Requires Node.js 24 and npm. The local server uses an in-memory store that resets when it restarts.
 
 ```sh
 npm ci
-node -e 'console.log("SESSION_SECRET="+require("node:crypto").randomBytes(32).toString("hex"))' > .dev.vars
+node -e 'console.log("SESSION_SECRET="+require("node:crypto").randomBytes(32).toString("hex"))' > .env
 npm run dev
 ```
 
@@ -53,15 +51,15 @@ npm test
 DETERMINISTIC_EVAL=true npm run eval
 ```
 
-Set `BASE_URL` to exercise a deployed worker. Set `REPORT_PATH` to save the individual eval results as JSON. The inference-cost flag describes a run with Workers AI disabled. The script reports a failing exit status when an intent does not meet its expected outcome.
+Set `BASE_URL` to exercise a deployed worker. Set `REPORT_PATH` to save the individual eval results as JSON. The inference-cost flag describes a run with the optional AI Gateway fallback disabled. The script reports a failing exit status when an intent does not meet its expected outcome.
 
-| Metric | Local run | Public Worker run |
-| --- | ---: | ---: |
-| Task success | 35 / 40 | 35 / 40 |
-| Detected constraint violations | 0 | 0 |
-| Average tool calls per case, including follow-ups | 2.83 | 2.83 |
-| Average initial response latency | 23.27 ms | 506.88 ms |
-| Model inference cost | $0.00 | $0.00 |
+| Metric | Local Vercel-compatible server |
+| --- | ---: |
+| Task success | 35 / 40 |
+| Detected constraint violations | 0 |
+| Average tool calls per case, including follow-ups | 2.83 |
+| Average initial response latency | 2.48 ms |
+| Model inference cost | $0.00 |
 
 The supplied catalogue has no matching paneer biryani in Pune (case 5), no chicken biryani in Delhi or Pune (cases 15 and 29), and no eligible dessert under ₹150 in Mumbai or Hyderabad (cases 20 and 34). Genie asks for a different dish or preference in those cases. The eval continues to count them as misses. The smoke check separately exercises a ₹3,430 checkout and verifies that a second acknowledgment is required.
 
@@ -71,17 +69,26 @@ The supplied catalogue has no matching paneer biryani in Pune (case 5), no chick
 - Catalogue filters, exact dataset IDs, per-dish ETA, order tracking and cancellation.
 - Eight typed MCP tools with one-time checkout confirmation and a second acknowledgement above ₹2,000.
 - Streaming tool-call events, multi-turn chat, a live cart, and periodic order status updates in the browser.
-- Optional Workers AI language parsing for less structured requests. The default deployment uses the deterministic parser. To enable Workers AI, change `ENABLE_AI` in `cloudflare.config.ts` and deploy on an account where Workers AI is enabled. The optional inference path has not been verified against a live account.
+- Optional Vercel AI Gateway language parsing for less structured requests. Set `AI_GATEWAY_API_KEY` to enable it and optionally set `AI_GATEWAY_MODEL`. The default deployment uses deterministic parsing and does not send prompts to a model. The optional inference path has not been verified against a live account.
 - The interface is English. It does not handle payments, drivers, voice or group orders.
 
 ## Deploy
 
-Authenticate the Cloudflare CLI with `npx cf auth login`. Use a free Workers account with a `workers.dev` subdomain and SQLite Durable Objects. Put a fresh production secret into a private temporary file in Cloudflare’s `KEY=value` format, then run `npm run deploy -- --secrets-file /absolute/path/to/secret.env`. Never commit that file. Open the resulting URL in a signed-out browser and rerun the smoke and eval checks against it before submitting.
+Link the project to Vercel and create a private Blob store connected to its production environment. Vercel's Blob CLI can create and connect the store in one step:
+
+```sh
+npx vercel link
+npx vercel blob create-store twiggy-genie-private --access private --yes --environment production
+npx vercel env add SESSION_SECRET production
+npm run deploy -- --prod
+```
+
+Set `SESSION_SECRET` to at least 32 random bytes. The Blob binding uses the connected store ID and the Vercel deployment identity. For a compatible local integration using a private store, set `BLOB_STORE_ID` with the Vercel identity or use `BLOB_READ_WRITE_TOKEN`; `npm run dev` uses memory. Keep credentials out of Git. Use a signed-out browser and run the smoke check against the public URL.
 
 ## AI usage log
 
-- OpenAI Codex drafted the architecture and implemented the initial catalogue, Durable Object commerce state, MCP tooling, web chat and tests. Codex also ran the SDK smoke tests, browser checkout and fixture evaluation locally and documented the observed failures.
-- The catalogue and expected intents are from AccioJob’s Round 2 dataset. The default Genie path uses rules to extract search and cart actions. Its optional language-parser fallback uses Cloudflare Workers AI with Meta Llama 3.3.
+- OpenAI Codex drafted the architecture and implemented the initial catalogue, commerce state, MCP tooling, web chat and tests. Codex migrated the service to Vercel Functions and private Vercel Blob storage. Codex also ran the SDK smoke tests, browser checkout and fixture evaluation locally and documented the observed failures.
+- The catalogue and expected intents are from AccioJob’s Round 2 dataset. The default Genie path uses rules to extract search and cart actions. Its optional language-parser fallback uses Vercel AI Gateway.
 - Before the walkthrough, trace a turn from `runAgent` to `preview` and `place`, then inspect an unmatched eval case. Review is needed before signing the competition’s submission attestation.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for system boundaries, data ownership, and checkout behavior.

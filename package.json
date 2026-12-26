@@ -4,24 +4,21 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": "24.x"
   },
   "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
-    "deploy": "cf deploy",
+    "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
+    "deploy": "npx vercel deploy",
     "test": "node scripts/smoke.mjs",
     "eval": "node scripts/eval.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
+    "@vercel/blob": "^3.0.1",
     "jose": "^6.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.2.3",
-    "@modelcontextprotocol/client": "^2.6.0",
-    "cf": "^1.4.0",
-    "vite": "^8.4.6"
+    "@modelcontextprotocol/client": "^2.6.0"
   }
 }

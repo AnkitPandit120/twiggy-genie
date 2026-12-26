@@ -1,4 +1,3 @@
-import { DurableObject } from 'cloudflare:workers';
 import { passwordDigest, passwordMatches } from './auth.js';
 import { dietAllows, dishView, findDish, findRestaurant } from './catalog.js';
 import { ShopError } from './schema.js';
@@ -15,96 +14,79 @@ function currentOrder(order) {
   return { ...order, status: statuses[Math.max(0, phase)] };
 }
 
-export class UserShop extends DurableObject {
-  constructor(ctx, env) {
-    super(ctx, env);
-    this.storage = ctx.storage;
-    this.sql = ctx.storage.sql;
-    this.sql.exec('CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, placed INTEGER NOT NULL, value TEXT NOT NULL)');
+export class ShopState {
+  constructor(data) {
+    this.data = data;
+    this.dirty = false;
   }
 
   read(key, fallback = null) {
-    const row = this.sql.exec('SELECT value FROM state WHERE key = ?', key).toArray()[0];
-    return row ? JSON.parse(row.value) : fallback;
+    return this.data[key] ?? fallback;
   }
 
   write(key, value) {
-    this.sql.exec('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      key, JSON.stringify(value));
-  }
-
-  async fetch(request) {
-    try {
-      const { action, input } = await request.json();
-      return Response.json(await this.execute(action, input));
-    } catch (error) {
-      if (error instanceof ShopError) return Response.json({ error: error.message, code: error.code }, { status: error.status });
-      console.error('UserShop operation failed', error);
-      return Response.json({ error: 'Commerce service unavailable.', code: 'SHOP_ERROR' }, { status: 500 });
-    }
-  }
-
-  async alarm() {
-    await this.storage.deleteAll();
+    this.dirty = true;
+    this.data[key] = value;
   }
 
   async execute(action, input) {
+    const profile = this.read('profile');
     if (action === 'signup') {
-      if (this.read('profile')) throw new ShopError('An account already exists for this email.', 409, 'ACCOUNT_EXISTS');
-      const hash = await passwordDigest(input.password);
-      return this.storage.transactionSync(() => {
-        if (this.read('profile')) throw new ShopError('An account already exists for this email.', 409, 'ACCOUNT_EXISTS');
-        this.write('password', hash);
-        this.write('profile', input.profile);
-        return input.profile;
-      });
-    }
-    if (action === 'demo') {
-      if (this.read('profile')) throw new ShopError('This session already exists.', 409);
-      await this.storage.setAlarm(Date.now() + 65 * 60_000);
+      if (profile) throw new ShopError('An account already exists for this email.', 409, 'ACCOUNT_EXISTS');
+      this.write('password', await passwordDigest(input.password));
       this.write('profile', input.profile);
       return input.profile;
     }
-    if (action === 'login') {
-      let failures = this.read('failures', { count: 0, since: Date.now() });
-      if (Date.now() - failures.since > 10 * 60_000) failures = { count: 0, since: Date.now() };
-      if (failures.count >= 7) throw new ShopError('Too many attempts. Try again in ten minutes.', 429);
-      const hash = this.read('password');
-      if (!hash) {
-        await passwordDigest(input.password);
-        throw new ShopError('Invalid email or password.', 401);
-      }
-      this.write('failures', { ...failures, count: failures.count + 1 });
-      if (!(await passwordMatches(input.password, hash))) throw new ShopError('Invalid email or password.', 401);
-      this.write('failures', { count: 0, since: Date.now() });
-      return this.read('profile');
+    if (action === 'demo') {
+      if (profile) throw new ShopError('This session already exists.', 409);
+      this.write('expires_at', Date.now() + 65 * 60_000);
+      this.write('profile', input.profile);
+      return input.profile;
+    }
+    if (action === 'login') return this.login(input.password, profile);
+    if (!profile || (this.read('expires_at', Infinity) <= Date.now())) {
+      throw new ShopError('Session not found. Sign in again.', 401);
     }
 
-    const profile = this.read('profile');
-    if (!profile) throw new ShopError('Session not found. Sign in again.', 401);
-    return this.storage.transactionSync(() => {
-      switch (action) {
-        case 'profile': return profile;
-        case 'update_profile': {
-          this.write('profile', input);
-          this.saveCart([], this.cart().revision);
-          this.write('chat', {});
-          return input;
-        }
-        case 'view_cart': return this.cart();
-        case 'edit_cart': return this.editCart(input, profile);
-        case 'preview_order': return this.preview(profile, input);
-        case 'place_order': return this.place(input, profile);
-        case 'track_order': return this.getOrder(input.order_id);
-        case 'cancel_order': return this.cancel(input.order_id);
-        case 'orders': return this.sql.exec('SELECT value FROM orders ORDER BY placed DESC LIMIT ?', maxOrderHistory)
-          .toArray().map(row => currentOrder(JSON.parse(row.value)));
-        case 'get_chat': return this.read('chat', {});
-        case 'save_chat': this.write('chat', input); return { saved: true };
-        default: throw new ShopError('Unknown commerce operation.', 404);
+    switch (action) {
+      case 'profile': return profile;
+      case 'update_profile': {
+        this.write('profile', input);
+        this.saveCart([], this.cart().revision);
+        this.write('chat', {});
+        return input;
       }
-    });
+      case 'view_cart': return this.cart();
+      case 'edit_cart': return this.editCart(input, profile);
+      case 'preview_order': return this.preview(profile, input);
+      case 'place_order': return this.place(input, profile);
+      case 'track_order': return this.getOrder(input.order_id);
+      case 'cancel_order': return this.cancel(input.order_id);
+      case 'orders': return Object.values(this.read('orders', {}))
+        .sort((left, right) => right.placed_at - left.placed_at)
+        .slice(0, maxOrderHistory)
+        .map(currentOrder);
+      case 'get_chat': return this.read('chat', {});
+      case 'save_chat': this.write('chat', input); return { saved: true };
+      default: throw new ShopError('Unknown commerce operation.', 404);
+    }
+  }
+
+  async login(password, profile) {
+    let failures = this.read('failures', { count: 0, since: Date.now() });
+    if (Date.now() - failures.since > 10 * 60_000) failures = { count: 0, since: Date.now() };
+    if (failures.count >= 7) throw new ShopError('Too many attempts. Try again in ten minutes.', 429);
+    const hash = this.read('password');
+    if (!hash) {
+      await passwordDigest(password);
+      throw new ShopError('Invalid email or password.', 401);
+    }
+    if (!(await passwordMatches(password, hash))) {
+      this.write('failures', { ...failures, count: failures.count + 1 });
+      throw new ShopError('Invalid email or password.', 401);
+    }
+    if (failures.count) this.write('failures', { count: 0, since: Date.now() });
+    return profile;
   }
 
   cart() {
@@ -203,15 +185,19 @@ export class UserShop extends DurableObject {
     const order = { id, status: 'PLACED', placed_at: Date.now(), total: cart.total, items: cart.items,
       address: profile.address || profile.city, eta_minutes: Math.max(...cart.items.map(item => item.eta_minutes)),
       simulated: true };
-    this.sql.exec('INSERT INTO orders (id, placed, value) VALUES (?, ?, ?)', id, order.placed_at, JSON.stringify(order));
+    this.saveOrder(order);
     this.saveCart([], cart.revision);
     return order;
   }
 
+  saveOrder(order) {
+    this.write('orders', { ...this.read('orders', {}), [order.id]: order });
+  }
+
   getOrder(id) {
-    const row = this.sql.exec('SELECT value FROM orders WHERE id = ?', id).toArray()[0];
-    if (!row) throw new ShopError('Order not found for this account.', 404, 'ORDER_NOT_FOUND');
-    return currentOrder(JSON.parse(row.value));
+    const order = this.read('orders', {})[id];
+    if (!order) throw new ShopError('Order not found for this account.', 404, 'ORDER_NOT_FOUND');
+    return currentOrder(order);
   }
 
   cancel(id) {
@@ -221,7 +207,7 @@ export class UserShop extends DurableObject {
       throw new ShopError('This order has started preparing and can no longer be canceled.', 409, 'TOO_LATE');
     }
     order.status = 'CANCELED';
-    this.sql.exec('UPDATE orders SET value = ? WHERE id = ?', JSON.stringify(order), id);
+    this.saveOrder(order);
     return order;
   }
 }

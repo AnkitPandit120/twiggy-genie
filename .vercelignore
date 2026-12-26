@@ -1,0 +1,7 @@
+.git
+.vercel
+.cloudflare
+.wrangler
+node_modules
+.dev.vars*
+.env*

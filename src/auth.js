@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { SignJWT, jwtVerify, base64url } from 'jose';
 
 const encoder = new TextEncoder();
@@ -46,6 +47,5 @@ export async function passwordMatches(candidate, record) {
   const left = base64url.decode(actual.digest);
   const right = base64url.decode(record.digest);
   if (left.length !== right.length) return false;
-  // The Workers timing-safe primitive compares the fixed-length digests.
-  return crypto.subtle.timingSafeEqual(left, right);
+  return timingSafeEqual(left, right);
 }
