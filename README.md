@@ -2,6 +2,8 @@
 
 Twiggy Genie is a simulated food-delivery app for AccioJob’s India AI Open AI Engineer Build round. It serves the competition’s 120 restaurants and 3,000 dishes through a commerce API, an authenticated MCP server, and a browser chat with a live cart.
 
+[Live app](https://twiggy-genie.spyfolio-trey.workers.dev/) · [MCP endpoint](https://twiggy-genie.spyfolio-trey.workers.dev/mcp)
+
 ## Run locally
 
 Requires Node.js 22.18 or later and npm.
@@ -53,13 +55,13 @@ DETERMINISTIC_EVAL=true npm run eval
 
 Set `BASE_URL` to exercise a deployed worker. Set `REPORT_PATH` to save the individual eval results as JSON. The inference-cost flag describes a run with Workers AI disabled. The script reports a failing exit status when an intent does not meet its expected outcome.
 
-| Metric | Local run |
-| --- | ---: |
-| Task success | 35 / 40 |
-| Detected constraint violations | 0 |
-| Average tool calls per case, including follow-ups | 2.83 |
-| Average initial response latency | 23.27 ms |
-| Model inference cost | $0.00 |
+| Metric | Local run | Public Worker run |
+| --- | ---: | ---: |
+| Task success | 35 / 40 | 35 / 40 |
+| Detected constraint violations | 0 | 0 |
+| Average tool calls per case, including follow-ups | 2.83 | 2.83 |
+| Average initial response latency | 23.27 ms | 506.88 ms |
+| Model inference cost | $0.00 | $0.00 |
 
 The supplied catalogue has no matching paneer biryani in Pune (case 5), no chicken biryani in Delhi or Pune (cases 15 and 29), and no eligible dessert under ₹150 in Mumbai or Hyderabad (cases 20 and 34). Genie asks for a different dish or preference in those cases. The eval continues to count them as misses. The smoke check separately exercises a ₹3,430 checkout and verifies that a second acknowledgment is required.
 
