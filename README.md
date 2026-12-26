@@ -53,7 +53,7 @@ npm test
 DETERMINISTIC_EVAL=true npm run eval
 ```
 
-Set `BASE_URL` to exercise a deployed worker. Set `REPORT_PATH` to save the individual eval results as JSON. The inference-cost flag describes a run with the optional AI Gateway fallback disabled. The script reports a failing exit status when an intent does not meet its expected outcome.
+Set `BASE_URL` to exercise a deployed worker. Set `REPORT_PATH` to save the individual eval results as JSON. The inference-cost flag describes a run with the optional Gemini fallback disabled. The script reports a failing exit status when an intent does not meet its expected outcome.
 
 | Metric | Local server | Vercel production |
 | --- | ---: | ---: |
@@ -71,7 +71,7 @@ The supplied catalogue has no matching paneer biryani in Pune (case 5), no chick
 - Catalogue filters, exact dataset IDs, per-dish ETA, order tracking and cancellation.
 - Eight typed MCP tools with one-time checkout confirmation and a second acknowledgement above ₹2,000.
 - Streaming tool-call events, multi-turn chat, a live cart, and periodic order status updates in the browser.
-- Optional Vercel AI Gateway language parsing for less structured requests. Set `AI_GATEWAY_API_KEY` to enable it and optionally set `AI_GATEWAY_MODEL`. The default deployment uses deterministic parsing and does not send prompts to a model. The optional inference path has not been verified against a live account.
+- Gemini 3.5 Flash-Lite can parse requests that the rules do not recognize. Set `GEMINI_API_KEY` with a Google AI Studio free-tier project key. Search, cart changes, and checkout are enforced by application code. If Gemini is unavailable or reaches its quota, the app continues with deterministic parsing.
 - The interface is English. It does not handle payments, drivers, voice or group orders.
 
 ## Deploy
@@ -90,7 +90,7 @@ Set `SESSION_SECRET` to at least 32 random bytes. Connecting the private Blob st
 ## AI usage log
 
 - OpenAI Codex drafted the architecture and implemented the initial catalogue, commerce state, MCP tooling, web chat and tests. Codex migrated the service to Vercel Functions and private Vercel Blob storage. Codex also ran the SDK smoke tests, browser checkout and fixture evaluation locally and documented the observed failures.
-- The catalogue and expected intents are from AccioJob’s Round 2 dataset. The default Genie path uses rules to extract search and cart actions. Its optional language-parser fallback uses Vercel AI Gateway.
+- The catalogue and expected intents are from AccioJob’s Round 2 dataset. The default Genie path uses rules to extract search and cart actions. Its optional language-parser fallback uses Google Gemini 3.5 Flash-Lite directly.
 - Before the walkthrough, trace a turn from `runAgent` to `preview` and `place`, then inspect an unmatched eval case. Review is needed before signing the competition’s submission attestation.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for system boundaries, data ownership, and checkout behavior.

@@ -4,7 +4,7 @@ import { issueToken, userFromToken } from './auth.js';
 import { runAgent } from './agent.js';
 import { allergens, cities } from './catalog.js';
 import { openShop } from './store.js';
-import { inferSearch } from './inference.js';
+import { geminiModel, inferSearch } from './inference.js';
 import { credentials, profileSchema, signupSchema, ShopError } from './schema.js';
 import { handleMcp, invoke, tools } from './tools.js';
 const encoder = new TextEncoder();
@@ -108,7 +108,13 @@ function chatResponse(context, message) {
     async start(controller) {
       const emit = event => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
       try {
-        const result = await runAgent(context, message, emit, { infer: process.env.AI_GATEWAY_API_KEY ? inferSearch : undefined });
+        const result = await runAgent(context, message, emit, {
+          infer: process.env.GEMINI_API_KEY ? async text => {
+            const data = await inferSearch(text);
+            if (data) emit({ type: 'model', name: geminiModel, purpose: 'search_filters' });
+            return data;
+          } : undefined,
+        });
         if (!result.cart) result.cart = await context.shop('view_cart');
         emit({ type: 'result', ...result });
       } catch (error) {
