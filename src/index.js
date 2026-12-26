@@ -78,6 +78,11 @@ async function authenticate(request, env, bearerOnly = false) {
 }
 
 async function session(request, env, kind) {
+  const limit = kind === 'eval' ? env.EVAL_RATE : env.SESSION_RATE;
+  const key = request.headers.get('cf-connecting-ip') ?? 'local';
+  if (limit && !(await limit.limit({ key })).success) {
+    throw new ShopError('Too many new sessions. Try again in a minute.', 429, 'RATE_LIMIT');
+  }
   const input = await body(request);
   const temporary = kind === 'demo' || kind === 'eval';
   let id;

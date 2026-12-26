@@ -9,6 +9,7 @@ const messages = byId('messages');
 let profile;
 let accountMode = 'demo';
 let busy = false;
+let demoPending;
 let cart = { items: [], total: 0 };
 let orders = [];
 
@@ -93,10 +94,16 @@ function updateTrace(trace, event) {
 }
 
 async function ensureDemo() {
-  if (!profile) {
-    profile = (await api('/api/demo', 'POST', { city: byId('city').textContent, diet: 'nonveg' })).profile;
-    await hydrate();
+  if (profile) return;
+  if (!demoPending) {
+    demoPending = api('/api/demo', 'POST', { city: byId('city').textContent, diet: 'nonveg' })
+      .then(async result => {
+        profile = result.profile;
+        await hydrate();
+      })
+      .finally(() => { demoPending = null; });
   }
+  await demoPending;
 }
 
 async function send(text) {

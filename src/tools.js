@@ -26,6 +26,11 @@ const preview = z.object({
 const amountConfirmation = z.object({
   status: z.literal('AMOUNT_CONFIRMATION_REQUIRED'), confirmation_id: z.string(), total: z.number(),
 });
+const placementOutput = order.partial().extend({
+  status: z.enum([...order.shape.status.options, 'AMOUNT_CONFIRMATION_REQUIRED']),
+  total: z.number(),
+  confirmation_id: z.string().optional(),
+});
 const orderInput = z.object({ order_id: orderId });
 const empty = z.object({});
 
@@ -95,7 +100,7 @@ export function handleMcp(request, context) {
       server.registerTool(name, {
         description: tool.description,
         inputSchema: tool.input,
-        outputSchema: name === 'place_order' ? z.object({}).passthrough() : tool.output,
+        outputSchema: name === 'place_order' ? placementOutput : tool.output,
         annotations: { readOnlyHint: !!tool.readOnly, destructiveHint: !!tool.destructive,
           idempotentHint: !!tool.readOnly || name === 'cancel_order', openWorldHint: false },
       }, async input => {

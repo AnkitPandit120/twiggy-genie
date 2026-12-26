@@ -45,6 +45,10 @@ export class UserShop extends DurableObject {
     }
   }
 
+  async alarm() {
+    await this.storage.deleteAll();
+  }
+
   async execute(action, input) {
     if (action === 'signup') {
       if (this.read('profile')) throw new ShopError('An account already exists for this email.', 409, 'ACCOUNT_EXISTS');
@@ -58,6 +62,7 @@ export class UserShop extends DurableObject {
     }
     if (action === 'demo') {
       if (this.read('profile')) throw new ShopError('This session already exists.', 409);
+      await this.storage.setAlarm(Date.now() + 65 * 60_000);
       this.write('profile', input.profile);
       return input.profile;
     }
