@@ -74,7 +74,7 @@ async function authenticate(request, env, bearerOnly = false) {
   const id = await userFromToken(env.SESSION_SECRET, header || bearerOnly ? bearer : cookie);
   if (!id) throw new ShopError('Sign in or supply a valid bearer token.', 401, 'UNAUTHORIZED');
   const shop = makeShop(env, id);
-  return { shop, profile: await shop('profile') };
+  return { id, shop, profile: await shop('profile') };
 }
 
 async function session(request, env, kind) {
@@ -150,6 +150,9 @@ export default {
       if (!pathname.startsWith('/api/') && pathname !== '/mcp') return json({ error: 'Route not found.' }, 404);
       const context = await authenticate(request, env, pathname === '/mcp');
       if (pathname === '/mcp') return await handleMcp(request, context);
+      if (pathname === '/api/mcp/token' && method === 'POST') {
+        return json({ token: await issueToken(env.SESSION_SECRET, context.id, '1h') });
+      }
       if (pathname === '/api/profile' && method === 'GET') return json(context.profile);
       if (pathname === '/api/profile' && method === 'PUT') {
         return json(await context.shop('update_profile', profileSchema.parse(await body(request))));
